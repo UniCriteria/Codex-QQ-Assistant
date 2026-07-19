@@ -2,9 +2,39 @@
 
 ## 项目介绍
 
-这是一个支持 Windows、macOS 与 Linux 的 QQ 群 Codex 助手交接包。它把 NapCat 提供的 OneBot 11 QQ 消息接口、Codex CLI 的本机任务能力和 Python responder 连接起来，让 QQ 群成员可以通过 @机器人进行对话；经过白名单授权的 QQ 账号还可以提交本机 Codex 任务。
+这是一个支持 Windows、macOS 与 Linux 的 QQ 群 Codex 助手交接包。它的主要使用方式是把整个文件夹交给 Codex，Codex 会读取包内规则，自动执行所需的命令行安装、配置、自启动注册和验证命令，然后输出需要进行手动配置的流程。
+
+配置完成后，NapCat 提供 OneBot 11 QQ 消息接口，Python responder 连接 Codex CLI。群成员可以通过 @机器人进行对话；经过白名单授权的 QQ 账号还可以提交本机 Codex 任务。
 
 交接包不包含 QQ 号、群号、OneBot token、Cookie 或其他私密配置。使用者需要填写自己的账号与群信息，安装脚本会生成独立 token。
+
+## 推荐用法：把文件夹交给 Codex
+
+1. 下载或克隆本项目的完整文件夹。
+2. 将文件夹发给Codex。
+3. 发送下面这段话：
+
+   > 请阅读本目录的 README.md、AGENTS.md 和 skill 配置，帮我把 QQ Codex 助手完整配置好。先检查当前操作系统和已有环境，缺少的 QQ 号、群号、目录等信息再问我。你可以自动执行所有必要的命令行安装、配置、自启动和验证命令；需要下载软件、扫码登录、输入系统密码或发送测试群消息时先让我确认。不要显示、记录或回传任何 token、Cookie、密码。
+
+4. 按 Codex 的提示提供必要信息并完成 QQ/NapCat 扫码或系统授权，其余命令由 Codex 执行。
+
+Codex 会按顺序自动完成：
+
+- 阅读本包规则和完整配置手册，识别 Windows、macOS 或 Linux。
+- 检查 Python 3.11+、Codex CLI、QQ/NapCat、OneBot 和平台服务管理器。
+- 在得到下载许可后，使用官方来源或系统包管理器执行缺失组件的命令行安装步骤。
+- 从对应示例创建 `config/setup.answers.json`，只询问仍然缺少的非密钥信息。
+- 执行 Windows PowerShell 安装器，或 macOS/Linux shell 安装器。
+- 生成随机 OneBot token、备份并修改 NapCat 配置、安装 Codex skill 和 Python 依赖。
+- 注册 Windows 计划任务、Linux systemd 用户服务或 macOS LaunchAgent。
+- 重启或提示重启需要人工登录的 QQ/NapCat 组件，执行验证脚本并继续修复失败项。
+- 只有在得到明确许可后，才发送真实 QQ 测试消息。
+
+通常只有以下步骤必须由用户亲自完成：
+
+- 提供机器人 QQ 号、群号、任务权限账号、助手名称/性格和本机目录。
+- 扫码登录 QQ/NapCat，完成验证码、安全确认或系统密码输入。
+- 决定是否安装缺失软件、是否授予高权限 QQ 账号完整本机任务能力、是否发送测试消息。
 
 ## 核心功能
 
@@ -60,18 +90,20 @@ flowchart LR
 
 NapCat/QQ 的可用安装方式取决于操作系统和 NapCat 当前发行版。macOS/Linux 可使用官方支持的本机、容器或兼容部署；安装器只要求能访问其本地/挂载配置目录和回环 OneBot 端口，不会替你完成 QQ 扫码登录。
 
-## 快速开始
+## 手动配置参考
+
+以下命令是 Codex 自动配置时调用的底层入口。只有需要手工安装、复现问题或在没有 Codex 的环境中操作时才需要直接运行。
 
 ### Windows
 
 1. 将 `config/setup.answers.example.json` 复制为 `config/setup.answers.json` 并填写非敏感内容。
-2. 运行：
+2. 执行安装：
 
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-QQCodexAssistant.ps1 -ConfigPath .\config\setup.answers.json
    ```
 
-3. 重启 NapCat/QQ，再运行：
+3. 重启 NapCat/QQ，再执行验证：
 
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Verify-QQCodexAssistant.ps1
@@ -80,13 +112,13 @@ NapCat/QQ 的可用安装方式取决于操作系统和 NapCat 当前发行版�
 ### macOS / Linux
 
 1. 将 `config/setup.answers.unix.example.json` 复制为 `config/setup.answers.json` 并填写非敏感内容。
-2. 运行：
+2. 执行安装：
 
    ```bash
    bash scripts/Install-QQCodexAssistant.sh --config "$PWD/config/setup.answers.json"
    ```
 
-3. 重启 NapCat/QQ，再运行：
+3. 重启 NapCat/QQ，再执行验证：
 
    ```bash
    bash scripts/Verify-QQCodexAssistant.sh
@@ -94,7 +126,7 @@ NapCat/QQ 的可用安装方式取决于操作系统和 NapCat 当前发行版�
 
 Unix 安装器会在 `${XDG_CONFIG_HOME:-~/.config}/qq-codex-assistant/` 建立私有配置和 Python 虚拟环境。Linux 注册 `codex-qq-responder.service`；macOS 注册 `com.codex.qq-responder` LaunchAgent。Linux 如需注销后继续运行，可由用户按需执行 `loginctl enable-linger "$USER"`，安装器不会自动改变该系统策略。
 
-自动安装不会发送群消息。只有得到用户同意后才发送测试通知。
+自动安装和验证不会发送群消息。只有得到用户明确同意后，Codex 才会发送测试通知。
 
 ## 配置字段
 
@@ -125,4 +157,4 @@ Unix 安装器会在 `${XDG_CONFIG_HOME:-~/.config}/qq-codex-assistant/` 建立�
 - NapCat 文档：<https://napcat.napneko.icu/>
 - OpenAI Codex：<https://developers.openai.com/codex/>
 
-NapCat 与 QQ 的安装方式会随版本变化。只从官方入口获取发行物；不要从不明镜像下载注入器或配置文件。
+NapCat 与 QQ 的安装方式会随版本变化。
