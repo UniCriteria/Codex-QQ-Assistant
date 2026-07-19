@@ -113,4 +113,4 @@ Codex 会安装本包内的 skill、配置 NapCat OneBot 11、写入当前 Windo
 - NapCat 文档：<https://napcat.napneko.icu/>
 - OpenAI Codex：<https://developers.openai.com/codex/>
 
-NapCat 与 QQ 的安装界面可能随版本更新。遇到界面差异时，以官方文档和本包的字段含义为准，不要从不明来源下载注入器或配置文件。
+NapCat 与 QQ 的安装界面可能随版本更新。遇到界面差异时，以官方文档和本包的字段含义为准。
