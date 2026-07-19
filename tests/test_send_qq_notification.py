@@ -163,5 +163,27 @@ class MessageStyleTests(unittest.TestCase):
         self.assertTrue(message.startswith("星河 完成通知\n"))
 
 
+class PersistedEnvironmentTests(unittest.TestCase):
+    def test_explicit_environment_file_loads_missing_qq_values_only(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "environment.json")
+            path.write_text(json.dumps({
+                "QQ_TEST_PERSISTED": "from-file",
+                "QQ_TEST_EXISTING": "from-file",
+                "IGNORED_VALUE": "not-loaded",
+            }), encoding="utf-8")
+            with patch.dict(os.environ, {
+                "QQ_ASSISTANT_ENV_FILE": str(path),
+                "QQ_TEST_EXISTING": "from-process",
+            }, clear=False):
+                os.environ.pop("QQ_TEST_PERSISTED", None)
+                os.environ.pop("IGNORED_VALUE", None)
+                MODULE.load_persisted_environment()
+                self.assertEqual(os.environ["QQ_TEST_PERSISTED"], "from-file")
+                self.assertEqual(os.environ["QQ_TEST_EXISTING"], "from-process")
+                self.assertNotIn("IGNORED_VALUE", os.environ)
+            os.environ.pop("QQ_TEST_PERSISTED", None)
+
+
 if __name__ == "__main__":
     unittest.main()

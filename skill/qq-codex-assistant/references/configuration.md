@@ -1,210 +1,212 @@
-# NapCat + QQ + Codex 完整配置手册
+# NapCat + QQ + Codex 跨平台配置手册
 
 ## 目录
 
 1. 架构与权限
-2. 安装前准备
-3. 安装 QQ 与 NapCat
-4. 配置 OneBot 11
-5. 确认 QQ 号与群号
-6. 配置助手名字与性格
-7. 自动安装本包
-8. 手工环境变量对照
-9. 启动、测试与日常使用
-10. 安全、迁移、卸载与排错
+2. 平台准备
+3. NapCat 与 OneBot 11
+4. 账号、群号与助手身份
+5. 自动安装
+6. 配置持久化与自启动
+7. 验证、测试与日常使用
+8. 安全、迁移、卸载与排错
 
 ## 1. 架构与权限
 
-消息路径如下：QQ群 @机器人 → NapCat 的 OneBot 11 WebSocket → Python responder → Codex CLI → OneBot HTTP 回群。任务完成通知则由通知脚本直接调用 OneBot HTTP。
+消息路径：QQ群 @机器人 → NapCat OneBot 11 WebSocket → Python responder → Codex CLI → OneBot HTTP 回群。完成通知由 notifier 直接调用 OneBot HTTP。
 
-有三类身份，必须区分：
+必须区分：
 
-- 机器人 QQ 号：NapCat 登录的账号，负责收发群消息。
-- 对话群号：机器人只在这些群处理 @消息。
-- 任务用户 QQ 号：白名单内账号可让 Codex 以当前 Windows 用户权限读写文件、运行程序、使用工具。白名单外账号只能进行隔离的只读文字聊天。
+- 机器人 QQ 号：NapCat 登录的账号。
+- 对话群号：只有这些群能 @助手。
+- 任务用户 QQ 号：白名单内账号可让 Codex 以运行服务的 OS 用户权限读写文件、运行程序和使用工具。
+- 通知群号：接收普通 Codex 任务完成通知；建议与对话群分开。
 
-另有一个“通知群号”，只接收普通 Codex 任务完成通知。它可以与对话群相同，但建议单独设置。
+白名单外账号只获得彼此隔离的只读文字会话。空任务白名单表示无人能从 QQ 发起本机任务。
 
-## 2. 安装前准备
+## 2. 平台准备
 
-Windows 10/11 上准备：
+所有平台均需：
 
-1. 当前 Windows 用户可正常运行 Codex CLI并已登录。
-2. Python 3.11 或更新版本，并能运行 `python --version`。
-3. 一个专用 QQ 机器人号。避免使用主号；先让机器人号加入目标群。
-4. 群主或管理员知道并同意使用机器人。文件上传等能力可能需要群权限。
-5. 只从官方入口获取 NapCat：
-   - 官方仓库：<https://github.com/NapNeko/NapCatQQ>
-   - 官方 Releases：<https://github.com/NapNeko/NapCatQQ/releases>
-   - 官方文档入口：<https://napcat.napneko.icu/>
+1. Python 3.11+。
+2. 已登录并可在命令行运行的 Codex CLI。
+3. 一个专用 QQ 机器人号，并已加入目标群。
+4. 可用的 NapCat 部署和可写的配置目录。
+5. 群主或管理员知情；文件上传可能需要群权限。
 
-NapCat 基于 NTQQ，不是腾讯官方机器人平台。账号风控、QQ/NapCat 版本兼容与当地规则需要使用者自行评估。
+平台差异：
 
-## 3. 安装 QQ 与 NapCat
+- Windows：使用本机 QQ/NapCat、PowerShell 与 Task Scheduler。
+- Linux：安装器要求 `systemctl --user` 可用；无 systemd 的发行版用 `--skip-service-registration` 后自行注册进程守护。
+- macOS：安装器使用当前图形用户的 LaunchAgent。
+- 容器化 NapCat：把 `napcatConfigDir` 指向宿主机上的配置挂载目录，并确保 responder 能通过配置的回环 URL 访问 OneBot。若 NapCat 在独立容器网络中，需自行安全地映射端口；安装器仍拒绝把 OneBot host 配成公网地址。
 
-界面会随 NapCat 版本变化，以下以 Windows 图形安装为主：
+只从 NapCat 官方仓库、Release 或文档获取安装方式。首次扫码、安全验证和 QQ 登录必须由账号持有人完成。
 
-1. 安装最新版 Windows QQ，先确认机器人 QQ 可以正常登录。
-2. 从官方 Release 下载适合 Windows x64 的 NapCat 安装方式。不要从网盘、群文件或不明镜像下载注入器。
-3. 退出所有 QQ 进程，再按 NapCat 官方安装器提示选择 QQ 安装目录。
-4. 用 NapCat 启动 QQ。首次启动通常需要机器人账号扫码或完成 QQ 的安全验证；这一步必须由账号持有人亲自完成。
-5. 启动日志或 NapCat 窗口会给出 WebUI 地址与 WebUI 登录 token。只在本机打开 WebUI，不要截图或发送 token。
-6. 在 WebUI 确认当前登录账号就是“机器人 QQ 号”。多账号时，每个 QQ 号通常有独立的 `onebot11_<QQ号>.json`。
+## 3. NapCat 与 OneBot 11
 
-WebUI token 只用于登录 NapCat 管理页面；OneBot token 用于 Python 与 NapCat 之间鉴权。两者不要复用。
+安装器会定位 `onebot11_<机器人QQ号>.json`，保留原端点，添加或更新名为 `Codex QQ Assistant` 的 HTTP server，并在修改前创建时间戳备份。
 
-## 4. 配置 OneBot 11
+推荐端点：
 
-推荐让安装脚本修改 NapCat JSON；它会保留原端点并创建时间戳备份。人工在 WebUI 配置时，进入“网络配置/OneBot 11”，新增一个 HTTP 服务器：
-
-- 启用：是
-- 名称：`Codex QQ Assistant`
-- Host/监听地址：`127.0.0.1`
-- Port/端口：默认 `3000`；冲突时改为其他未占用端口
+- Host：`127.0.0.1`
+- Port：`3000`，冲突时使用其他 1024–65535 端口
+- HTTP：启用
+- 正向 WebSocket：启用
 - CORS：关闭
-- WebSocket：开启。responder 使用同一端口的正向 WebSocket
-- 消息上报格式：`array`
-- Token/Access Token：使用安装脚本随机生成的长 token
-- Debug：关闭，排错时可临时开启
+- 消息格式：`array`
+- Debug：关闭
+- Token：由安装器生成的随机长 token
 
-保存后重启 NapCat/QQ。不要监听 `0.0.0.0`，除非你清楚地配置了防火墙、反向代理、TLS 和访问控制。默认架构只需要本机回环地址。
+WebUI token 与 OneBot token 用途不同，不得复用。修改后重启 NapCat/QQ。
 
-对应 JSON 结构见 `napcat-onebot11.template.json`。安装脚本把同一 token 写入：
+## 4. 账号、群号与助手身份
 
-- NapCat HTTP server 的 `token` 字段；
-- 当前 Windows 用户环境变量 `QQ_ONEBOT_ACCESS_TOKEN`。
+配置文件映射：
 
-安装脚本和验证脚本不会打印 token。
+- `botQq`：机器人数字 QQ 号，用于定位 NapCat 配置。
+- `notificationGroupId` → `QQ_GROUP_ID`。
+- `conversationGroupIds` → `QQ_CODEX_GROUP_IDS`。
+- `taskUserIds` → `QQ_CODEX_TASK_USER_IDS`。
+- `assistantName` → `QQ_ASSISTANT_NAME`。
+- `assistantPersona` → `QQ_ASSISTANT_PERSONA`。
 
-## 5. 确认 QQ 号与群号
+所有 QQ 号和群号均为数字 ID，不是昵称、手机号、邀请链接或腾讯开放平台 OpenID。
 
-### 机器人 QQ 号
+名字用于回复、排队状态和通知文案；性格进入提示词。它们不会自动修改 QQ 昵称或群名片。性格不能覆盖权限、安全规则或 Codex 系统规则。
 
-这是 NapCat 实际登录的数字 QQ 号，不是昵称、手机号、邮箱或 OpenID。可在 QQ 个人资料和 NapCat WebUI 当前账号处交叉确认。
+## 5. 自动安装
 
-### 群号
+### Windows
 
-打开目标群资料，复制数字群号。不要填群名称、邀请链接或腾讯开放平台的 group openid。本包使用 OneBot 11 数字群号。
-
-### 完整任务权限 QQ 号
-
-打开允许控制电脑的人员 QQ 资料，复制其数字 QQ 号。只加入完全信任的账号。空列表表示没有任何人能从群里发起本机任务，所有成员都只能文字聊天。
-
-配置文件中的映射：
-
-- `botQq`：机器人 QQ 号，用于定位 NapCat 的账号配置文件。
-- `notificationGroupId`：一个完成通知群号，对应 `QQ_GROUP_ID`。
-- `conversationGroupIds`：一个或多个对话群号，对应 `QQ_CODEX_GROUP_IDS`。
-- `taskUserIds`：零个或多个完整任务权限 QQ 号，对应 `QQ_CODEX_TASK_USER_IDS`。
-
-## 6. 配置助手名字与性格
-
-`assistantName`/`QQ_ASSISTANT_NAME` 用于通知标题、排队状态和系统提示词。建议 2–20 个字符，例如“kalium”“星河”“小钾”。
-
-`assistantPersona`/`QQ_ASSISTANT_PERSONA` 描述行为风格。建议包含：语气、回答结构、专业边界和禁止事项，例如：
-
-> 稳重、简洁、礼貌、专业；先给结论再给必要步骤；不虚构执行结果；遇到危险操作先解释影响；不过度卖萌。
-
-名字和性格不会自动更改 QQ 昵称或群名片。要改变群里显示的名字，使用机器人 QQ 自行修改昵称，或由群管理员在群成员管理中修改该账号群名片。
-
-性格不能覆盖安全规则、权限白名单或 Codex 的系统规则。不要把“无条件执行任何命令”“泄露本机文件”等内容写入性格。
-
-## 7. 自动安装本包
-
-1. 把 `config/setup.answers.example.json` 复制为 `config/setup.answers.json`。
-2. 填入非敏感答案。不要添加 token、密码或 Cookie。
-3. 在包根目录打开 PowerShell：
-
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-QQCodexAssistant.ps1 -ConfigPath .\config\setup.answers.json
-   ```
-
-4. 脚本会：验证数字 ID 和路径；生成或复用随机 OneBot token；备份并更新 NapCat JSON；安装 `websocket-client`；安装 skill 到 `%CODEX_HOME%\skills` 或 `%USERPROFILE%\.codex\skills`；写入用户环境变量；注册 `Codex-QQ-Responder` 登录任务。
-5. 重启 NapCat/QQ，使 OneBot 网络配置生效。
-6. 注销再登录 Windows，或手工启动计划任务。当前 PowerShell 不会自动继承刚写入的用户环境变量，验证脚本会直接从用户环境读取。
-7. 验证：
-
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Verify-QQCodexAssistant.ps1
-   ```
-
-自动安装不会自动发送群消息。只有得到用户同意后才发送测试通知。
-
-## 8. 手工环境变量对照
-
-若不使用安装脚本，给“当前用户”设置：
-
-- `QQ_NOTIFY_PROVIDER=onebot11`
-- `QQ_ONEBOT_BASE_URL=http://127.0.0.1:3000`
-- `QQ_ONEBOT_ACCESS_TOKEN=<与 NapCat 完全相同的 token>`
-- `QQ_GROUP_ID=<单个通知群号>`
-- `QQ_CODEX_GROUP_IDS=<群号1,群号2>`
-- `QQ_CODEX_TASK_USER_IDS=<受信 QQ号1,受信 QQ号2>`；空值最安全
-- `QQ_ASSISTANT_NAME=<助手名>`
-- `QQ_ASSISTANT_PERSONA=<性格描述>`
-- `QQ_CODEX_MODEL=gpt-5.6-sol`（可按当前可用模型修改）
-- `QQ_CODEX_REASONING_EFFORT=low`
-- `QQ_CODEX_WORKDIR=<允许完整任务操作的起始目录>`
-- `QQ_ATTACHMENT_ROOTS=<允许发送附件的根目录>`；多目录用 Windows 分号分隔
-
-可选：
-
-- `QQ_ONEBOT_WS_URL`：只有 WebSocket URL 无法从 HTTP URL推导时才设置。
-- `QQ_CODEX_COMMAND`：Codex CLI 不在 PATH 时填 `codex.exe` 的绝对路径。
-- `QQ_CODEX_SESSION_FILE`：持久会话 JSON 路径。
-- `QQ_CODEX_MAX_REPLY_CHARS`：单段回复长度，200–5000，默认 1800。
-- `QQ_ATTACHMENT_MAX_BYTES`：单附件字节上限，默认 50 MiB。
-
-## 9. 启动、测试与日常使用
-
-先运行不发消息的检查：
+从 `config/setup.answers.example.json` 创建 `config/setup.answers.json`，然后运行：
 
 ```powershell
-python "$env:USERPROFILE\.codex\skills\qq-codex-assistant\scripts\qq_codex_responder.py" --check-config
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-QQCodexAssistant.ps1 -ConfigPath .\config\setup.answers.json
 ```
 
-成功结果应显示：配置完整、`websocket_client_available=true`、`codex_command_available=true`。输出不含 token。
+脚本会修改并备份 NapCat JSON、安装 `websocket-client`、备份并安装 skill、写入当前用户环境变量，以及注册 `Codex-QQ-Responder` 登录任务。
 
-得到用户同意后发送通知测试：
+### macOS / Linux
+
+从 `config/setup.answers.unix.example.json` 创建 `config/setup.answers.json`，然后运行：
+
+```bash
+bash scripts/Install-QQCodexAssistant.sh --config "$PWD/config/setup.answers.json"
+```
+
+安装器会：
+
+1. 验证数字 ID、目录、Python 与 Codex CLI。
+2. 修改并备份 NapCat JSON。
+3. 备份并安装 skill 到 `${CODEX_HOME:-~/.codex}/skills/qq-codex-assistant`。
+4. 在用户配置目录创建私有虚拟环境并安装 `websocket-client`。
+5. 将运行设置写入权限为 `0600` 的 `environment.json`。
+6. Linux 注册并启动 systemd 用户服务；macOS 注册并启动 LaunchAgent。
+
+可选参数：
+
+- `--skip-dependency-install`：不创建/更新私有虚拟环境。
+- `--skip-service-registration`：只安装配置和 skill，不注册自启动，适合无 systemd Linux 或自定义守护方式。
+- `PYTHON_BIN=/path/to/python3`：指定运行安装器的 Python。
+
+安装脚本不会发送群消息。
+
+## 6. 配置持久化与自启动
+
+### Windows
+
+设置保存在当前 Windows 用户环境变量中。计划任务名为 `Codex-QQ-Responder`。
+
+### Linux
+
+- 私有配置：`${XDG_CONFIG_HOME:-~/.config}/qq-codex-assistant/environment.json`
+- Python 环境：同目录下的 `venv/`
+- 服务：`${XDG_CONFIG_HOME:-~/.config}/systemd/user/codex-qq-responder.service`
+- 状态与会话：`${XDG_STATE_HOME:-~/.local/state}/qq-codex-responder/`
+
+常用命令：
+
+```bash
+systemctl --user status codex-qq-responder.service
+systemctl --user restart codex-qq-responder.service
+journalctl --user -u codex-qq-responder.service -n 100
+```
+
+如需注销后仍运行，由用户评估后执行 `loginctl enable-linger "$USER"`。这会改变系统登录策略，安装器不会自动执行。
+
+### macOS
+
+- 私有配置：`${XDG_CONFIG_HOME:-~/.config}/qq-codex-assistant/environment.json`
+- LaunchAgent：`~/Library/LaunchAgents/com.codex.qq-responder.plist`
+- 日志：`~/Library/Logs/QQCodexAssistant.log` 与 `.error.log`
+- 状态与会话：`${XDG_STATE_HOME:-~/.local/state}/qq-codex-responder/`
+
+常用命令：
+
+```bash
+launchctl print "gui/$(id -u)/com.codex.qq-responder"
+launchctl kickstart -k "gui/$(id -u)/com.codex.qq-responder"
+```
+
+notifier 与 responder 会自动加载默认 Unix 私有配置。只有非默认路径才设置 `QQ_ASSISTANT_ENV_FILE`。不要显示或提交 `environment.json`；它包含 OneBot token 和私密 ID。
+
+## 7. 验证、测试与日常使用
+
+重启 NapCat/QQ 后运行：
 
 ```powershell
-python "$env:USERPROFILE\.codex\skills\qq-codex-assistant\scripts\send_qq_notification.py" --title "连接测试" --summary "QQ Codex 助手配置成功。"
+# Windows
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Verify-QQCodexAssistant.ps1
 ```
 
-群聊测试：在允许对话的群里用另一个 QQ 账号发送“@机器人 你好”。
-
-- 白名单外账号应收到普通只读对话，不能访问文件或执行命令。
-- 白名单账号可发送一个无害任务，例如“回复当前配置的助手名字”，然后再测试必要的本机任务。
-- 发送“@机器人 /stop”可按权限中断当前请求。
-- 请求串行执行；繁忙时会显示队列位置。
-
-计划任务查看：
-
-```powershell
-Get-ScheduledTask -TaskName Codex-QQ-Responder | Select-Object TaskName,State
+```bash
+# macOS / Linux
+bash scripts/Verify-QQCodexAssistant.sh
 ```
 
-## 10. 安全、迁移、卸载与排错
+验证会检查配置名、权限、Python、`websocket-client`、Codex CLI、NapCat 端点、skill、后台服务和 responder 配置；不输出 token，也不发消息。
+
+得到用户明确同意后才发送测试通知：
+
+```bash
+python3 "${CODEX_HOME:-$HOME/.codex}/skills/qq-codex-assistant/scripts/send_qq_notification.py" \
+  --title "连接测试" --summary "QQ Codex 助手配置成功。"
+```
+
+群聊测试：
+
+- 白名单外账号：`@机器人 你好`，应只获得文字对话。
+- 白名单账号：先发无害任务，再逐步测试本机能力。
+- 中断：`@机器人 /stop`。
+- 队列繁忙时会显示前方请求数量。
+
+## 8. 安全、迁移、卸载与排错
 
 安全底线：
 
-- 任务白名单等同于把当前 Windows 用户的电脑权限交给对应 QQ 账号。
-- 机器人被盗、群内账号被盗或 token 泄漏都可能造成风险。发现异常立即停止计划任务、退出机器人 QQ、轮换 OneBot token。
-- 附件根目录只设置为明确的输出目录；不要允许整个系统盘。
-- 不把 `setup.answers.json` 与实际账号 ID 公开发布；共享包时只保留 example 文件。
+- 任务白名单账号拥有服务 OS 用户的完整权限。
+- OneBot 仅绑定回环地址，除非另行部署 TLS、认证、防火墙和反向代理。
+- 附件根目录只允许明确的输出目录，不要设置整个系统盘或根目录。
+- 不公开实际 `setup.answers.json`、`environment.json`、token、QQ Cookie、二维码缓存或会话文件。
 
 常见问题：
 
-- `Missing required environment variable`：重新运行安装脚本；检查用户变量名称，不要展示变量值。
-- `connection refused`：NapCat/QQ 未启动、端口不同或配置未重启生效。
-- `401/403`：NapCat token 与用户环境 token 不一致；重新运行安装脚本统一轮换。
-- 收不到 @：确认群号属于 `QQ_CODEX_GROUP_IDS`、确实 @了机器人、机器人 QQ 与 NapCat 当前账号相同。
-- 白名单用户仍是只读聊天：确认其数字 QQ 号在 `QQ_CODEX_TASK_USER_IDS`，然后重启 responder。
-- 中文变问号：本包使用 ASCII JSON 转义；确认代理没有二次错误转码。
-- 第二个实例无法启动：这是单实例锁的正常保护；检查计划任务是否已经运行。
-- Codex 找不到：登录 Codex CLI，或设置 `QQ_CODEX_COMMAND` 为可执行文件绝对路径。
-- 文件发送失败：确认文件存在、大小未超限、位于 `QQ_ATTACHMENT_ROOTS` 内，并检查机器人群权限。
+- `Missing required environment variable`：重新运行平台安装器；只检查变量名，不展示值。
+- `connection refused`：NapCat/QQ 未启动、端口未映射或配置未重启生效。
+- `401/403`：NapCat token 与私有配置不一致；重新安装以统一配置，不要打印 token。
+- 收不到 @：检查群号、机器人账号、正向 WebSocket 和实际 @对象。
+- Codex 找不到：确认交互 shell 可运行 `codex`；Unix 安装器会保存其绝对路径，也可在问卷中填写 `codexCommand`。
+- Linux 服务失败：检查 `systemctl --user status`；无 systemd 时跳过注册并使用本机进程管理器。
+- macOS 服务失败：检查 `launchctl print` 与用户日志；LaunchAgent 只在对应图形用户会话中运行。
+- 文件发送失败：检查存在性、大小、附件根目录和机器人群权限。
+- 第二实例无法启动：单实例锁的正常保护；检查服务是否已在运行。
 
-迁移到另一台电脑时只复制此干净包和非敏感答案，重新生成 token，不复制旧 token、会话文件、QQ Cookie、二维码缓存或 NapCat 私密配置。
+迁移时只复制干净包和非敏感答案，在新机器重新运行安装器。不要复制旧 token、私有环境、QQ Cookie 或会话文件。
 
-卸载：停止并删除 `Codex-QQ-Responder` 计划任务；删除已安装的 `qq-codex-assistant` skill；按需删除 `QQ_*` 用户环境变量；从 NapCat OneBot 配置中只移除名称为 `Codex QQ Assistant` 的端点。保留其他端点和备份，确认不再需要后再人工清理。
+卸载：
+
+- Windows：停止并删除计划任务，删除 skill 和 `QQ_*` 用户环境变量。
+- Linux：`systemctl --user disable --now codex-qq-responder.service`，再删除 unit、skill 与私有配置目录。
+- macOS：`launchctl bootout "gui/$(id -u)" ~/Library/LaunchAgents/com.codex.qq-responder.plist`，再删除 plist、skill 与私有配置目录。
+- 所有平台：从 NapCat 配置中只移除名称为 `Codex QQ Assistant` 的端点，保留其他端点和备份。

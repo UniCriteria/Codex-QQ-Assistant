@@ -23,6 +23,39 @@ class NotificationError(RuntimeError):
     """A safe-to-display notification failure."""
 
 
+def persisted_environment_file() -> Path | None:
+    """Return the per-user config file used by macOS/Linux installers."""
+    explicit = os.environ.get("QQ_ASSISTANT_ENV_FILE", "").strip()
+    if explicit:
+        return Path(explicit).expanduser()
+    if os.name == "nt":
+        return None
+    config_home = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    root = Path(config_home).expanduser() if config_home else Path.home() / ".config"
+    return root / "qq-codex-assistant" / "environment.json"
+
+
+def load_persisted_environment() -> None:
+    """Load missing QQ_* variables without overriding the current process."""
+    path = persisted_environment_file()
+    if path is None:
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise NotificationError(f"Cannot read persisted QQ assistant environment: {path}") from exc
+    if not isinstance(data, dict):
+        raise NotificationError(f"Persisted QQ assistant environment must be a JSON object: {path}")
+    for name, value in data.items():
+        if isinstance(name, str) and name.startswith("QQ_") and isinstance(value, str):
+            os.environ.setdefault(name, value)
+
+
+load_persisted_environment()
+
+
 def assistant_name() -> str:
     value = " ".join(os.environ.get("QQ_ASSISTANT_NAME", "kalium").split())
     return value[:40] or "kalium"

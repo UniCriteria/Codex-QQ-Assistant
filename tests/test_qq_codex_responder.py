@@ -188,6 +188,18 @@ class PromptTests(unittest.TestCase):
             finally:
                 first.close()
 
+    @unittest.skipIf(os.name == "nt", "POSIX path behavior")
+    def test_posix_default_session_uses_state_home(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "LOCALAPPDATA": "",
+            "XDG_STATE_HOME": directory,
+            "QQ_CODEX_SESSION_FILE": "",
+        }):
+            self.assertEqual(
+                MODULE.session_file(),
+                Path(directory) / "qq-codex-responder" / "session.json",
+            )
+
     def test_queue_and_error_status_text(self) -> None:
         self.assertIn("收到任务", MODULE.accepted_status(0, task_allowed=True))
         self.assertIn("前面还有 2 个请求", MODULE.accepted_status(2, task_allowed=False))

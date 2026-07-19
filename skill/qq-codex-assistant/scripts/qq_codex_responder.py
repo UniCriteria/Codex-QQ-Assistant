@@ -8,6 +8,7 @@ import json
 import os
 import queue
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -48,7 +49,7 @@ ATTACHMENT_PROMPT = (
     "\n\n如果任务生成了用户需要接收的本地文件，可在最终回答中另起一行输出附件指令：\n"
     '图片：::qq-image{path="C:/绝对路径/image.png"}\n'
     '普通文件：::qq-file{path="C:/绝对路径/report.zip",name="可选文件名.zip"}\n'
-    "路径必须是已存在的绝对文件路径，Windows 路径优先使用正斜杠。"
+    "路径必须是当前操作系统上已存在的绝对文件路径。"
     "只为应交付给当前请求者的文件输出指令；不要发送凭据、密钥、Cookie 或其他敏感文件。"
     "附件指令不会作为文字转发，而会由 responder 上传到当前任务所在群。"
 )
@@ -247,7 +248,15 @@ def session_file() -> Path:
     if configured:
         return Path(configured).expanduser()
     local_appdata = os.environ.get("LOCALAPPDATA", "").strip()
-    root = Path(local_appdata) if local_appdata else Path.home() / ".codex"
+    state_home = os.environ.get("XDG_STATE_HOME", "").strip()
+    if local_appdata:
+        root = Path(local_appdata)
+    elif state_home:
+        root = Path(state_home).expanduser()
+    elif os.name == "nt":
+        root = Path.home() / ".codex"
+    else:
+        root = Path.home() / ".local" / "state"
     return root / "qq-codex-responder" / "session.json"
 
 
@@ -315,7 +324,7 @@ def acquire_single_instance_lock() -> Any:
             import msvcrt
 
             msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        else:  # pragma: no cover - Windows is the supported deployment
+        else:
             import fcntl
 
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -480,6 +489,7 @@ def _run_codex_process(
             cwd=workdir,
             bufsize=1,
             creationflags=creationflags,
+            start_new_session=os.name != "nt",
         )
     except FileNotFoundError as exc:
         raise NotificationError("Codex CLI was not found; set QQ_CODEX_COMMAND") from exc
@@ -594,12 +604,21 @@ def terminate_process_tree(process: subprocess.Popen[str]) -> None:
             check=False,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
-    else:  # pragma: no cover - Windows is the supported deployment
-        process.terminate()
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
     try:
         process.wait(timeout=5)
     except subprocess.TimeoutExpired:
-        process.kill()
+        if os.name == "nt":
+            process.kill()
+        else:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         process.wait(timeout=5)
 
 
