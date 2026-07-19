@@ -2,7 +2,7 @@
 
 ## 项目介绍
 
-这是一个面向 Windows 的 QQ 群 Codex 助手交接包。它把 NapCat 提供的 OneBot 11 QQ 消息接口、Codex CLI 的本机任务能力和 Python responder 连接起来，让 QQ 群成员可以通过 @机器人进行对话；经过白名单授权的 QQ 账号还可以从群里提交本机 Codex 任务。
+这是一个目前只面向 Windows 的 QQ 群 Codex 助手交接包。它把 NapCat 提供的 OneBot 11 QQ 消息接口、Codex CLI 的本机任务能力和 Python responder 连接起来，让 QQ 群成员可以通过 @机器人进行对话；经过白名单授权的 QQ 账号还可以从群里提交本机 Codex 任务。
 
 本项目提供一套可迁移的配置框架：把整个目录交给 Codex，Codex 就能根据本目录的规则收集必要信息、安装 skill、配置 NapCat、注册自启动并完成验证。
 
