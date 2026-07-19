@@ -1,7 +1,0 @@
-interface:
-  display_name: "QQ Codex 助手"
-  short_description: "配置 NapCat、QQ群助手和 Codex 自动通知"
-  default_prompt: "Use $qq-codex-assistant to configure this Windows PC as a NapCat-backed QQ Codex assistant."
-
-policy:
-  allow_implicit_invocation: true
